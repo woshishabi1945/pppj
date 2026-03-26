@@ -1,0 +1,1272 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>AI生存终极版 · 特效背包</title>
+    <style>
+        * {
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+        body {
+            margin: 0;
+            background: #000;
+            overflow: hidden;
+            font-family: 'Segoe UI', 'Poppins', system-ui, -apple-system, sans-serif;
+            touch-action: none;
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+
+        /* 摇杆 & 攻击区域 */
+        .ctrl {
+            position: fixed;
+            width: 110px;
+            height: 110px;
+            border-radius: 50%;
+            backdrop-filter: blur(12px);
+            background: rgba(20, 20, 40, 0.4);
+            border: 1.5px solid rgba(255, 255, 255, 0.3);
+            box-shadow: 0 0 15px rgba(0, 0, 0, 0.3);
+            z-index: 20;
+        }
+        #joystick { bottom: 25px; left: 25px; }
+        #attack { bottom: 25px; right: 25px; background: rgba(220, 60, 60, 0.25); border-color: rgba(255, 100, 100, 0.5); }
+        .stick-core, .aim-core {
+            position: absolute;
+            width: 48px;
+            height: 48px;
+            border-radius: 50%;
+            left: 31px;
+            top: 31px;
+            transition: transform 0.02s;
+            pointer-events: none;
+        }
+        .stick-core { background: rgba(255, 255, 255, 0.85); box-shadow: 0 0 12px #fff8; }
+        .aim-core { background: rgba(255, 80, 80, 0.9); box-shadow: 0 0 14px #ff4444; }
+
+        /* UI 面板 */
+        #ui {
+            position: fixed;
+            left: 12px;
+            top: 12px;
+            background: rgba(0, 0, 0, 0.65);
+            backdrop-filter: blur(12px);
+            padding: 8px 12px;
+            border-radius: 20px;
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            color: white;
+            font-size: 11px;
+            font-weight: 500;
+            z-index: 25;
+            min-width: 150px;
+            letter-spacing: 0.3px;
+        }
+        .stat-row {
+            display: flex;
+            justify-content: space-between;
+            margin: 3px 0;
+        }
+        .bar-bg {
+            width: 100%;
+            height: 6px;
+            background: #2a2a2e;
+            border-radius: 20px;
+            overflow: hidden;
+            margin: 2px 0;
+        }
+        .hp-fill { background: #2ecc71; width: 100%; height: 100%; box-shadow: 0 0 6px #2ecc71; }
+        .xp-fill { background: #3b82f6; width: 100%; height: 100%; box-shadow: 0 0 6px #3b82f6; }
+        #stage-panel {
+            position: fixed;
+            right: 12px;
+            top: 12px;
+            background: rgba(0,0,0,0.65);
+            backdrop-filter: blur(12px);
+            padding: 6px 14px;
+            border-radius: 30px;
+            text-align: center;
+            font-weight: bold;
+            z-index: 25;
+            color: #ffd966;
+            font-size: 12px;
+            border: 1px solid rgba(255,215,0,0.3);
+        }
+        #pauseBtn {
+            position: fixed;
+            right: 12px;
+            top: 60px;
+            background: rgba(30,30,50,0.8);
+            backdrop-filter: blur(8px);
+            border: 1px solid rgba(255,255,255,0.3);
+            color: white;
+            padding: 5px 12px;
+            border-radius: 30px;
+            font-weight: bold;
+            z-index: 25;
+            cursor: pointer;
+            font-size: 12px;
+        }
+        /* 背包按钮 */
+        #backpackBtn {
+            position: fixed;
+            right: 12px;
+            top: 110px;
+            background: rgba(30,30,50,0.8);
+            backdrop-filter: blur(8px);
+            border: 1px solid rgba(255,215,0,0.5);
+            color: #ffd966;
+            padding: 6px 14px;
+            border-radius: 30px;
+            font-weight: bold;
+            z-index: 25;
+            cursor: pointer;
+            font-size: 12px;
+        }
+        /* 背包面板 */
+        #backpackPanel {
+            display: none;
+            position: fixed;
+            right: 12px;
+            top: 150px;
+            width: 240px;
+            background: rgba(0,0,0,0.9);
+            backdrop-filter: blur(20px);
+            border-radius: 20px;
+            border: 1px solid rgba(255,215,0,0.5);
+            z-index: 100;
+            padding: 12px;
+            color: white;
+            font-size: 12px;
+            max-height: 70vh;
+            overflow-y: auto;
+        }
+        .backpack-category {
+            margin-bottom: 15px;
+            border-bottom: 1px solid rgba(255,255,255,0.2);
+            padding-bottom: 8px;
+        }
+        .backpack-category h4 {
+            margin: 5px 0;
+            color: #ffd966;
+        }
+        .backpack-item {
+            display: inline-block;
+            background: rgba(255,255,255,0.1);
+            padding: 5px 10px;
+            margin: 4px;
+            border-radius: 20px;
+            cursor: pointer;
+            transition: 0.1s;
+        }
+        .backpack-item.active {
+            background: #ffd966;
+            color: #000;
+            box-shadow: 0 0 8px gold;
+        }
+        .backpack-item:active { transform: scale(0.95); }
+        #over, #levelUp {
+            display: none;
+            position: fixed;
+            inset: 0;
+            background: rgba(0,0,0,0.92);
+            backdrop-filter: blur(16px);
+            z-index: 100;
+            justify-content: center;
+            align-items: center;
+            flex-direction: column;
+            color: white;
+            font-family: monospace;
+        }
+        .glass-card {
+            background: rgba(20,20,40,0.8);
+            border-radius: 48px;
+            padding: 25px 20px;
+            width: 260px;
+            text-align: center;
+            border: 1px solid rgba(255,255,255,0.2);
+            box-shadow: 0 20px 35px rgba(0,0,0,0.5);
+        }
+        .upgrade-opt {
+            background: rgba(255,255,255,0.08);
+            margin: 14px auto;
+            padding: 12px;
+            width: 240px;
+            border-radius: 60px;
+            border: 1px solid rgba(255,215,0,0.4);
+            font-weight: bold;
+            transition: 0.1s linear;
+            cursor: pointer;
+            font-size: 13px;
+        }
+        .upgrade-opt:active { background: rgba(255,215,0,0.3); transform: scale(0.97); }
+        button {
+            background: #2ecc71;
+            border: none;
+            padding: 10px 24px;
+            border-radius: 40px;
+            font-weight: bold;
+            font-size: 16px;
+            margin-top: 20px;
+            cursor: pointer;
+        }
+        #statsMini {
+            font-size: 9px;
+            margin-top: 6px;
+            color: #ccc;
+            border-top: 1px solid rgba(255,255,255,0.2);
+            padding-top: 4px;
+        }
+    </style>
+</head>
+<body>
+<canvas id="gameCanvas"></canvas>
+
+<!-- 触控控件 -->
+<div id="joystick" class="ctrl"><div class="stick-core" id="stickCtrl"></div></div>
+<div id="attack" class="ctrl"><div class="aim-core" id="aimCtrl"></div></div>
+
+<!-- UI界面 -->
+<div id="ui">
+    <div class="stat-row">⚡ 等级 <b id="levelVal">1</b> &nbsp;| 🗡️ 攻 <span id="atkVal">1.0</span></div>
+    <div>❤️ 生命</div>
+    <div class="bar-bg"><div class="hp-fill" id="hpBarFill"></div></div>
+    <div class="stat-row"><span id="hpNum">100/100</span> <span>💨 移速 <span id="spdVal">2.2</span></span></div>
+    <div>✨ 经验</div>
+    <div class="bar-bg"><div class="xp-fill" id="xpBarFill"></div></div>
+    <div class="stat-row"><span id="xpNum">0/10</span> <span>🔫 射速 <span id="fireVal">2.2</span>/s</span></div>
+    <div id="statsMini">🔹 穿透:0 &nbsp;| 🌀 双倍:否</div>
+    <div class="stat-row">💀 击杀: <span id="killCount">0</span> &nbsp;| 👾 在场: <span id="enemyCount">0</span></div>
+</div>
+<div id="stage-panel">🌊 第 <span id="stageNum">1</span> 阶段 &nbsp; 🎯 目标 <span id="targetEnemy">1</span></div>
+<button id="pauseBtn">⏸️ 暂停</button>
+<button id="backpackBtn">🎒 背包</button>
+
+<!-- 背包面板 -->
+<div id="backpackPanel">
+    <div style="text-align:center; margin-bottom:8px;">✨ 特效库 ✨</div>
+    <div class="backpack-category">
+        <h4>🔫 射击特效</h4>
+        <div id="shootEffects">
+            <div class="backpack-item" data-effect="0">✨ 标准火花</div>
+            <div class="backpack-item" data-effect="1">💥 爆裂光弹</div>
+            <div class="backpack-item" data-effect="2">🌀 能量漩涡</div>
+        </div>
+    </div>
+    <div class="backpack-category">
+        <h4>💨 移动拖尾</h4>
+        <div id="trailEffects">
+            <div class="backpack-item" data-trail="0">🔥 火焰余烬</div>
+            <div class="backpack-item" data-trail="1">💧 流光星尘</div>
+            <div class="backpack-item" data-trail="2">⚡ 雷电残影</div>
+        </div>
+    </div>
+    <div class="backpack-category">
+        <h4>💢 击中特效</h4>
+        <div id="hitEffects">
+            <div class="backpack-item" data-hit="0">💥 溅射血雾</div>
+            <div class="backpack-item" data-hit="1">✨ 星光破碎</div>
+            <div class="backpack-item" data-hit="2">🌪️ 暗影爆裂</div>
+        </div>
+    </div>
+</div>
+
+<!-- 死亡界面 -->
+<div id="over">
+    <div class="glass-card">
+        <div style="font-size: 42px;">💀</div>
+        <div style="font-size: 28px; margin: 10px 0;">英勇战死</div>
+        <div>最高等级: <span id="finalLevel">1</span></div>
+        <div>总击杀: <span id="finalKills">0</span></div>
+        <button id="restartGameBtn">🔄 重新开始</button>
+    </div>
+</div>
+
+<!-- 升级选择面板 -->
+<div id="levelUp">
+    <div class="glass-card" style="width: 300px;">
+        <div style="font-size: 24px; margin-bottom: 12px;">✨ 进化 ✨</div>
+        <div id="upgradeOptions"></div>
+    </div>
+</div>
+
+<script>
+    (function(){
+        // ---------- 高清适配 ----------
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        let devicePixelRatio = window.devicePixelRatio || 1;
+        let width = window.innerWidth;
+        let height = window.innerHeight;
+        
+        function resizeCanvas() {
+            width = window.innerWidth;
+            height = window.innerHeight;
+            canvas.width = width * devicePixelRatio;
+            canvas.height = height * devicePixelRatio;
+            canvas.style.width = width + 'px';
+            canvas.style.height = height + 'px';
+            ctx.setTransform(1, 0, 0, 1, 0, 0);
+            ctx.scale(devicePixelRatio, devicePixelRatio);
+        }
+        window.addEventListener('resize', resizeCanvas);
+        resizeCanvas();
+
+        // ---------- 特效配置 ----------
+        let selectedShootEffect = 0;   // 0,1,2
+        let selectedTrailEffect = 0;    // 0,1,2
+        let selectedHitEffect = 0;      // 0,1,2
+        
+        // 特效粒子池（限制最大数量避免卡顿）
+        let effectParticles = [];
+        const MAX_PARTICLES = 500;
+        
+        // 射击特效生成器
+        function addShootEffect(x, y, dirX, dirY) {
+            let count = 6;
+            for(let i=0;i<count;i++) {
+                if(effectParticles.length > MAX_PARTICLES) break;
+                let angle = Math.atan2(dirY, dirX) + (Math.random() - 0.5) * 0.8;
+                let speed = 3 + Math.random() * 4;
+                let vx = Math.cos(angle) * speed;
+                let vy = Math.sin(angle) * speed;
+                let life = 0.3 + Math.random() * 0.3;
+                if(selectedShootEffect === 0) { // 标准火花
+                    effectParticles.push({
+                        x: x, y: y, vx: vx, vy: vy, life: life, maxLife: life,
+                        type: 'shoot', style: 0, size: 2 + Math.random()*2,
+                        color: `hsl(${30 + Math.random()*20}, 100%, 60%)`
+                    });
+                } else if(selectedShootEffect === 1) { // 爆裂光弹
+                    effectParticles.push({
+                        x: x, y: y, vx: vx*1.2, vy: vy*1.2, life: life, maxLife: life,
+                        type: 'shoot', style: 1, size: 3 + Math.random()*2,
+                        color: `hsl(${Math.random()*60}, 100%, 70%)`
+                    });
+                } else { // 能量漩涡
+                    effectParticles.push({
+                        x: x, y: y, vx: vx*0.8, vy: vy*0.8, life: life, maxLife: life,
+                        type: 'shoot', style: 2, size: 4 + Math.random()*2,
+                        color: `hsl(${180 + Math.random()*60}, 100%, 60%)`
+                    });
+                }
+            }
+            // 额外光环
+            if(selectedShootEffect === 2 && effectParticles.length < MAX_PARTICLES) {
+                effectParticles.push({
+                    x: x, y: y, vx: 0, vy: 0, life: 0.2, maxLife: 0.2,
+                    type: 'shoot', style: 2, size: 12, color: "#88aaff"
+                });
+            }
+        }
+        
+        // 拖尾特效（在移动时生成，由玩家移动触发）
+        function addTrailEffect(x, y, velX, velY) {
+            let speed = Math.hypot(velX, velY);
+            if(speed < 1) return;
+            let count = Math.floor(speed * 0.8) + 1;
+            for(let i=0;i<count && effectParticles.length < MAX_PARTICLES;i++) {
+                let life = 0.4 + Math.random()*0.3;
+                let vx = (Math.random() - 0.5) * 1.5;
+                let vy = (Math.random() - 0.5) * 1.5;
+                let color;
+                if(selectedTrailEffect === 0) color = `hsl(${20 + Math.random()*20}, 80%, 60%)`;
+                else if(selectedTrailEffect === 1) color = `hsl(${180 + Math.random()*40}, 80%, 65%)`;
+                else color = `hsl(${40 + Math.random()*30}, 100%, 65%)`;
+                effectParticles.push({
+                    x: x, y: y, vx: vx, vy: vy, life: life, maxLife: life,
+                    type: 'trail', style: selectedTrailEffect, size: 2 + Math.random()*2,
+                    color: color
+                });
+            }
+        }
+        
+        // 击中特效
+        function addHitEffect(x, y) {
+            let count = 8;
+            for(let i=0;i<count && effectParticles.length < MAX_PARTICLES;i++) {
+                let angle = Math.random() * Math.PI * 2;
+                let speed = 2 + Math.random() * 3;
+                let vx = Math.cos(angle) * speed;
+                let vy = Math.sin(angle) * speed;
+                let life = 0.3 + Math.random() * 0.4;
+                let color;
+                if(selectedHitEffect === 0) color = `hsl(${0 + Math.random()*20}, 100%, 55%)`;
+                else if(selectedHitEffect === 1) color = `hsl(${50 + Math.random()*30}, 100%, 70%)`;
+                else color = `hsl(${260 + Math.random()*40}, 80%, 60%)`;
+                effectParticles.push({
+                    x: x, y: y, vx: vx, vy: vy, life: life, maxLife: life,
+                    type: 'hit', style: selectedHitEffect, size: 2 + Math.random()*3,
+                    color: color
+                });
+            }
+        }
+        
+        // 更新所有特效粒子
+        function updateEffects(deltaSec) {
+            for(let i=0;i<effectParticles.length;i++) {
+                let p = effectParticles[i];
+                p.life -= deltaSec;
+                p.x += p.vx * deltaSec * 60;
+                p.y += p.vy * deltaSec * 60;
+                if(p.life <= 0) {
+                    effectParticles.splice(i,1);
+                    i--;
+                }
+            }
+        }
+        
+        function drawEffects() {
+            for(let p of effectParticles) {
+                let alpha = Math.min(1, p.life / p.maxLife * 0.8);
+                ctx.globalAlpha = alpha;
+                ctx.fillStyle = p.color;
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, p.size * (0.5 + p.life/p.maxLife*0.5), 0, Math.PI*2);
+                ctx.fill();
+                if(p.style === 2 && p.type === 'shoot') {
+                    ctx.fillStyle = "#ffffff";
+                    ctx.beginPath();
+                    ctx.arc(p.x, p.y, p.size*0.6, 0, Math.PI*2);
+                    ctx.fill();
+                }
+            }
+            ctx.globalAlpha = 1;
+        }
+        
+        // ---------- 游戏状态 ----------
+        let alive = true;
+        let paused = false;
+        let choosing = false;
+        let isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+        
+        // 玩家属性
+        let player = {
+            x: width/2, y: height/2,
+            hp: 100, maxHp: 100,
+            speed: 2.4,
+            accel: 0.25,
+            friction: 0.12,
+            velX: 0, velY: 0,
+            atk: 1.2,
+            fireRate: 2.2,
+            penetrate: 0,
+            doubleShot: false
+        };
+        
+        // 动态数据
+        let bullets = [];
+        let enemies = [];
+        let expOrbs = [];
+        let level = 1;
+        let currentXP = 0;
+        let xpNeeded = 12;
+        let totalKills = 0;
+        let cycleKills = 0;
+        let currentMaxEnemies = 2;
+        const MAX_ENEMY_CAP = 12;
+        let stage = 1;
+        
+        let lastShotTime = 0;
+        let moveDir = { x: 0, y: 0 };
+        let aimDir = { x: 1, y: 0 };
+        
+        let isAttackingTouch = false;
+        let showAimLine = false;
+        
+        let bossActive = false;
+        let bossSpawnKillThreshold = 15;
+        let lastBossKillCount = 0;
+        
+        let spawnTimer = 0;
+        const SPAWN_INTERVAL = 0.9;
+        
+        // UI 元素
+        const levelSpan = document.getElementById('levelVal');
+        const hpNumSpan = document.getElementById('hpNum');
+        const hpBarFill = document.getElementById('hpBarFill');
+        const xpNumSpan = document.getElementById('xpNum');
+        const xpBarFill = document.getElementById('xpBarFill');
+        const killCountSpan = document.getElementById('killCount');
+        const enemyCountSpan = document.getElementById('enemyCount');
+        const stageNumSpan = document.getElementById('stageNum');
+        const targetEnemySpan = document.getElementById('targetEnemy');
+        const atkValSpan = document.getElementById('atkVal');
+        const spdValSpan = document.getElementById('spdVal');
+        const fireValSpan = document.getElementById('fireVal');
+        const statsMiniSpan = document.getElementById('statsMini');
+        
+        const levelUpDiv = document.getElementById('levelUp');
+        const upgradeOptionsDiv = document.getElementById('upgradeOptions');
+        const overDiv = document.getElementById('over');
+        const finalLevelSpan = document.getElementById('finalLevel');
+        const finalKillsSpan = document.getElementById('finalKills');
+        const backpackPanel = document.getElementById('backpackPanel');
+        const backpackBtn = document.getElementById('backpackBtn');
+        
+        // 背包交互：禁止在暂停时打开背包，避免状态冲突
+        backpackBtn.onclick = () => {
+            if(choosing || !alive) return;
+            if(paused) {
+                // 提示或忽略，避免复杂状态
+                return;
+            }
+            if(backpackPanel.style.display === 'none' || backpackPanel.style.display === '') {
+                backpackPanel.style.display = 'block';
+            } else {
+                backpackPanel.style.display = 'none';
+            }
+        };
+        // 绑定特效选择
+        document.querySelectorAll('[data-effect]').forEach(el => {
+            el.addEventListener('click', () => {
+                selectedShootEffect = parseInt(el.dataset.effect);
+                document.querySelectorAll('[data-effect]').forEach(e => e.classList.remove('active'));
+                el.classList.add('active');
+                backpackPanel.style.display = 'none';
+            });
+            if(el.dataset.effect == 0) el.classList.add('active');
+        });
+        document.querySelectorAll('[data-trail]').forEach(el => {
+            el.addEventListener('click', () => {
+                selectedTrailEffect = parseInt(el.dataset.trail);
+                document.querySelectorAll('[data-trail]').forEach(e => e.classList.remove('active'));
+                el.classList.add('active');
+                backpackPanel.style.display = 'none';
+            });
+            if(el.dataset.trail == 0) el.classList.add('active');
+        });
+        document.querySelectorAll('[data-hit]').forEach(el => {
+            el.addEventListener('click', () => {
+                selectedHitEffect = parseInt(el.dataset.hit);
+                document.querySelectorAll('[data-hit]').forEach(e => e.classList.remove('active'));
+                el.classList.add('active');
+                backpackPanel.style.display = 'none';
+            });
+            if(el.dataset.hit == 0) el.classList.add('active');
+        });
+        
+        // ---------- 辅助函数 ----------
+        function updateUIStats() {
+            levelSpan.innerText = level;
+            hpNumSpan.innerText = Math.floor(player.hp) + "/" + player.maxHp;
+            hpBarFill.style.width = (player.hp / player.maxHp * 100) + "%";
+            xpNumSpan.innerText = currentXP + "/" + xpNeeded;
+            xpBarFill.style.width = (currentXP / xpNeeded * 100) + "%";
+            killCountSpan.innerText = totalKills;
+            enemyCountSpan.innerText = enemies.length;
+            atkValSpan.innerText = player.atk.toFixed(1);
+            spdValSpan.innerText = player.speed.toFixed(1);
+            fireValSpan.innerText = player.fireRate.toFixed(1);
+            statsMiniSpan.innerText = `🔹 穿透:${player.penetrate}  🌀 双倍:${player.doubleShot ? "✔️" : "❌"}`;
+            targetEnemySpan.innerText = currentMaxEnemies;
+            stageNumSpan.innerText = stage;
+        }
+        
+        function addExperience(amount) {
+            if(!alive) return;
+            currentXP += amount;
+            while(currentXP >= xpNeeded && !choosing && alive) {
+                currentXP -= xpNeeded;
+                xpNeeded = Math.floor(xpNeeded * 1.55);
+                level++;
+                player.hp = Math.min(player.maxHp, player.hp + player.maxHp * 0.2);
+                openLevelUpMenu();
+            }
+            updateUIStats();
+        }
+        
+        function openLevelUpMenu() {
+            if(!alive || paused) return;
+            choosing = true;
+            paused = true;
+            levelUpDiv.style.display = "flex";
+            let upgrades = [
+                { name: "💪 狂怒之力", desc: `攻击力 +0.8 & 生命上限 +20`, effect: () => {
+                    player.atk += 0.8;
+                    player.maxHp += 20;
+                    player.hp = Math.min(player.maxHp, player.hp + 20);
+                }},
+                { name: "🏹 疾风连射", desc: `射击速度 +1.1 次/秒`, effect: () => { player.fireRate += 1.1; }},
+                { name: "⚡ 疾步如风", desc: `移动速度 +0.45`, effect: () => { player.speed += 0.45; }},
+                { name: "💢 贯穿之箭", desc: `子弹穿透 +1 (可穿透敌人)`, effect: () => { player.penetrate += 1; }},
+                { name: "🌀 双重射击", desc: `每次攻击发射2枚子弹 (小角度)`, effect: () => { if(!player.doubleShot) player.doubleShot = true; else player.atk += 0.5; }},
+                { name: "🛡️ 坚韧意志", desc: `最大生命 +25 & 回复15生命`, effect: () => { player.maxHp += 25; player.hp = Math.min(player.maxHp, player.hp+15); }},
+                { name: "⚙️ 超频弹匣", desc: `射速 +0.9 & 攻击力+0.3`, effect: () => { player.fireRate += 0.9; player.atk += 0.3; }}
+            ];
+            let shuffled = [...upgrades];
+            for(let i=shuffled.length - 1; i > 0; i--){
+                const j = Math.floor(Math.random() * (i+1));
+                [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+            }
+            let selected = shuffled.slice(0,3);
+            upgradeOptionsDiv.innerHTML = "";
+            selected.forEach(opt => {
+                let btn = document.createElement("div");
+                btn.className = "upgrade-opt";
+                btn.innerHTML = `<strong>${opt.name}</strong><br><span style="font-size:11px;">${opt.desc}</span>`;
+                btn.onclick = () => {
+                    opt.effect();
+                    updateUIStats();
+                    choosing = false;
+                    paused = false;
+                    levelUpDiv.style.display = "none";
+                    lastShotTime = performance.now() - 50;
+                };
+                upgradeOptionsDiv.appendChild(btn);
+            });
+        }
+        
+        function spawnExpOrb(x, y, value=4) {
+            expOrbs.push({ x: x, y: y, value: value, radius: 6 });
+        }
+        
+        function killEnemy(idx, isBossKill=false) {
+            let enemy = enemies[idx];
+            if(!enemy) return;
+            addHitEffect(enemy.x, enemy.y);
+            let expGain = enemy.isBoss ? 25 : 5;
+            spawnExpOrb(enemy.x, enemy.y, expGain);
+            enemies.splice(idx,1);
+            totalKills++;
+            if(!enemy.isBoss) {
+                cycleKills++;
+                if(cycleKills >= 7) {
+                    cycleKills = 0;
+                    if(currentMaxEnemies < MAX_ENEMY_CAP) {
+                        currentMaxEnemies++;
+                        if(currentMaxEnemies >= 6 && stage === 1) stage = 2;
+                        if(currentMaxEnemies >= 10 && stage === 2) stage = 3;
+                    }
+                }
+                if(!bossActive && (totalKills - lastBossKillCount) >= bossSpawnKillThreshold) {
+                    spawnBoss();
+                }
+            } else {
+                bossActive = false;
+                lastBossKillCount = totalKills;
+                spawnExpOrb(enemy.x, enemy.y, 15);
+                for(let i=0;i<5;i++) spawnExpOrb(enemy.x + (Math.random()-0.5)*60, enemy.y + (Math.random()-0.5)*60, 2);
+                if(currentMaxEnemies < MAX_ENEMY_CAP) currentMaxEnemies = Math.min(MAX_ENEMY_CAP, currentMaxEnemies+1);
+            }
+            updateUIStats();
+        }
+        
+        function spawnBoss() {
+            if(bossActive) return;
+            let edge = Math.floor(Math.random()*4);
+            let bx, by;
+            if(edge===0){ bx=40; by=Math.random()*height; }
+            else if(edge===1){ bx=width-40; by=Math.random()*height; }
+            else if(edge===2){ bx=Math.random()*width; by=40; }
+            else{ bx=Math.random()*width; by=height-40; }
+            let bossHp = 35 + stage * 5;
+            let bossSpd = 0.55 + stage*0.08;
+            enemies.push({
+                x: bx, y: by, size: 22, speed: bossSpd,
+                hp: bossHp, maxHp: bossHp, cd: 0, atk: 15,
+                isBoss: true, color: "#D43F1F"
+            });
+            bossActive = true;
+        }
+        
+        function trySpawnEnemy(deltaTime) {
+            if(!alive || paused || choosing) return;
+            if(bossActive) return;
+            spawnTimer += deltaTime;
+            if(spawnTimer >= SPAWN_INTERVAL) {
+                spawnTimer = 0;
+                if(enemies.length < currentMaxEnemies) {
+                    let side = Math.floor(Math.random()*4);
+                    let ex, ey;
+                    if(side===0){ ex = Math.random()*width; ey = -25; }
+                    else if(side===1){ ex = width+25; ey = Math.random()*height; }
+                    else if(side===2){ ex = Math.random()*width; ey = height+25; }
+                    else{ ex = -25; ey = Math.random()*height; }
+                    let typeRand = Math.random();
+                    let isFast = (stage>=2 && typeRand<0.3 && !bossActive);
+                    let isTank = (stage>=3 && typeRand<0.25 && !bossActive);
+                    let spd = 0.65 + stage*0.07;
+                    let hpBase = 3;
+                    let size = 10;
+                    let atk = 6;
+                    if(isFast){
+                        spd = 1.25; hpBase = 2; size = 8; atk = 5;
+                    } else if(isTank){
+                        spd = 0.38; hpBase = 8; size = 15; atk = 9;
+                    }
+                    let enemyHp = Math.floor(hpBase + stage*0.8);
+                    enemies.push({
+                        x: ex, y: ey, size: size, speed: spd,
+                        hp: enemyHp, maxHp: enemyHp, cd: 0, atk: atk,
+                        isBoss: false, color: isFast ? "#FFAA44" : (isTank ? "#AA66FF" : "#E34234"),
+                        velX: 0, velY: 0
+                    });
+                }
+            }
+        }
+        
+        function shoot() {
+            let baseDmg = player.atk;
+            let angle = Math.atan2(aimDir.y, aimDir.x);
+            let shootX = player.x + aimDir.x * 12;
+            let shootY = player.y + aimDir.y * 12;
+            addShootEffect(shootX, shootY, aimDir.x, aimDir.y);
+            if(player.doubleShot) {
+                let angleOff = 0.18;
+                let ang1 = angle - angleOff;
+                let ang2 = angle + angleOff;
+                let dx1 = Math.cos(ang1), dy1 = Math.sin(ang1);
+                let dx2 = Math.cos(ang2), dy2 = Math.sin(ang2);
+                bullets.push({ x: player.x, y: player.y, dx: dx1*7.2, dy: dy1*7.2, dmg: baseDmg, penetrate: player.penetrate, hitList: [] });
+                bullets.push({ x: player.x, y: player.y, dx: dx2*7.2, dy: dy2*7.2, dmg: baseDmg, penetrate: player.penetrate, hitList: [] });
+            } else {
+                bullets.push({ x: player.x, y: player.y, dx: aimDir.x*7.2, dy: aimDir.y*7.2, dmg: baseDmg, penetrate: player.penetrate, hitList: [] });
+            }
+        }
+        
+        function tryShootAuto() {
+            if(!alive || paused || choosing) return;
+            let now = performance.now();
+            let cooldown = 1000 / Math.max(1.2, player.fireRate);
+            if(now - lastShotTime >= cooldown) {
+                lastShotTime = now;
+                shoot();
+            }
+        }
+        
+        function updateBullets() {
+            for(let i=0; i<bullets.length; i++) {
+                let b = bullets[i];
+                b.x += b.dx;
+                b.y += b.dy;
+                if(b.x < -50 || b.x > width+50 || b.y < -50 || b.y > height+50) {
+                    bullets.splice(i,1);
+                    i--;
+                    continue;
+                }
+                b.hitList = [];
+            }
+            for(let i=0; i<bullets.length; i++) {
+                let bullet = bullets[i];
+                let hitIndex = -1;
+                for(let j=0; j<enemies.length; j++) {
+                    let e = enemies[j];
+                    let dist = Math.hypot(bullet.x - e.x, bullet.y - e.y);
+                    if(dist < e.size + 5) {
+                        if(bullet.hitList.includes(j)) continue;
+                        e.hp -= bullet.dmg;
+                        bullet.hitList.push(j);
+                        addHitEffect(bullet.x, bullet.y);
+                        if(e.hp <= 0) {
+                            killEnemy(j, e.isBoss);
+                            j--;
+                        }
+                        if(bullet.penetrate <= 0) {
+                            hitIndex = i;
+                            break;
+                        } else {
+                            bullet.penetrate--;
+                            continue;
+                        }
+                    }
+                }
+                if(hitIndex !== -1) {
+                    bullets.splice(hitIndex,1);
+                    i--;
+                }
+            }
+        }
+        
+        function updateEnemies() {
+            for(let i=0; i<enemies.length; i++) {
+                let e = enemies[i];
+                let dx = player.x - e.x;
+                let dy = player.y - e.y;
+                let len = Math.hypot(dx,dy);
+                if(len > 0.01) {
+                    let move = Math.min(e.speed, len-5);
+                    let moveX = dx/len * move;
+                    let moveY = dy/len * move;
+                    e.velX = moveX;
+                    e.velY = moveY;
+                    e.x += moveX;
+                    e.y += moveY;
+                } else {
+                    e.velX = 0;
+                    e.velY = 0;
+                }
+                if(e.cd <= 0) e.cd = 0;
+                e.cd--;
+                if(len < e.size + 12 && e.cd <= 0) {
+                    player.hp -= e.atk;
+                    e.cd = 40;
+                    if(player.hp <= 0) { alive = false; gameOver(); }
+                }
+            }
+        }
+        
+        function updateExpOrbs() {
+            for(let i=0; i<expOrbs.length; i++) {
+                let orb = expOrbs[i];
+                let dx = player.x - orb.x;
+                let dy = player.y - orb.y;
+                let dist = Math.hypot(dx,dy);
+                if(dist < 25) {
+                    addExperience(orb.value);
+                    expOrbs.splice(i,1);
+                    i--;
+                    continue;
+                }
+                if(dist > 2 && dist < 180) {
+                    let pull = Math.min(2.5, 120/dist) * 0.4;
+                    orb.x += dx/dist * pull;
+                    orb.y += dy/dist * pull;
+                }
+            }
+        }
+        
+        function separateEnemies() {
+            for(let i=0;i<enemies.length;i++){
+                for(let j=i+1;j<enemies.length;j++){
+                    let a=enemies[i], b=enemies[j];
+                    let dx=a.x-b.x, dy=a.y-b.y;
+                    let d=Math.hypot(dx,dy);
+                    let minDist = a.size + b.size + 5;
+                    if(d<minDist && d>0){
+                        let push=(minDist-d)*0.5;
+                        let ang=Math.atan2(dy,dx);
+                        a.x+=Math.cos(ang)*push;
+                        a.y+=Math.sin(ang)*push;
+                        b.x-=Math.cos(ang)*push;
+                        b.y-=Math.sin(ang)*push;
+                    }
+                }
+            }
+        }
+        
+        function clampPlayer() {
+            player.x = Math.min(Math.max(20, player.x), width-20);
+            player.y = Math.min(Math.max(20, player.y), height-20);
+        }
+        
+        function gameOver() {
+            alive = false;
+            paused = true;
+            finalLevelSpan.innerText = level;
+            finalKillsSpan.innerText = totalKills;
+            overDiv.style.display = "flex";
+        }
+        
+        function restartGame() { location.reload(); }
+        document.getElementById('restartGameBtn').addEventListener('click', restartGame);
+        
+        const pauseButton = document.getElementById('pauseBtn');
+        pauseButton.onclick = () => {
+            if(choosing) return;
+            paused = !paused;
+            pauseButton.innerText = paused ? "▶️ 继续" : "⏸️ 暂停";
+            // 恢复时强制重置背包面板关闭状态，避免残留
+            if(!paused) {
+                backpackPanel.style.display = 'none';
+            }
+        };
+        
+        // ---------- 控制逻辑 ----------
+        let keys = {};
+        document.addEventListener('keydown', (e) => { keys[e.key.toLowerCase()] = true; });
+        document.addEventListener('keyup', (e) => { keys[e.key.toLowerCase()] = false; });
+        
+        canvas.addEventListener('mousemove', (e) => {
+            if(isMobile || !alive || paused) return;
+            let rect = canvas.getBoundingClientRect();
+            let mx = (e.clientX - rect.left) * (width/rect.width);
+            let my = (e.clientY - rect.top) * (height/rect.height);
+            let dx = mx - player.x, dy = my - player.y;
+            let len = Math.hypot(dx,dy);
+            if(len>0.01){ aimDir.x=dx/len; aimDir.y=dy/len; }
+        });
+        canvas.addEventListener('mousedown', (e) => { if(!isMobile && alive && !paused) tryShootAuto(); });
+        
+        const joyDiv = document.getElementById('joystick');
+        const stickEl = document.getElementById('stickCtrl');
+        const attackDiv = document.getElementById('attack');
+        const aimEl = document.getElementById('aimCtrl');
+        
+        joyDiv.addEventListener('touchstart', (e) => {
+            e.preventDefault();
+            const touch = e.targetTouches[0];
+            if(!touch) return;
+            const rect = joyDiv.getBoundingClientRect();
+            let tx = touch.clientX - rect.left - 55;
+            let ty = touch.clientY - rect.top - 55;
+            let r = Math.hypot(tx, ty), maxR = 42;
+            if(r > maxR) { tx = tx/r * maxR; ty = ty/r * maxR; }
+            stickEl.style.transform = `translate(${tx}px, ${ty}px)`;
+            moveDir.x = tx / maxR;
+            moveDir.y = ty / maxR;
+        });
+        joyDiv.addEventListener('touchmove', (e) => {
+            e.preventDefault();
+            const touch = e.targetTouches[0];
+            if(!touch) return;
+            const rect = joyDiv.getBoundingClientRect();
+            let tx = touch.clientX - rect.left - 55;
+            let ty = touch.clientY - rect.top - 55;
+            let r = Math.hypot(tx, ty), maxR = 42;
+            if(r > maxR) { tx = tx/r * maxR; ty = ty/r * maxR; }
+            stickEl.style.transform = `translate(${tx}px, ${ty}px)`;
+            moveDir.x = tx / maxR;
+            moveDir.y = ty / maxR;
+        });
+        joyDiv.addEventListener('touchend', (e) => {
+            if(e.targetTouches.length === 0) {
+                stickEl.style.transform = `translate(0px, 0px)`;
+                moveDir = {x: 0, y: 0};
+            }
+        });
+        
+        attackDiv.addEventListener('touchstart', (e) => {
+            e.preventDefault();
+            const touch = e.targetTouches[0];
+            if(!touch) return;
+            isAttackingTouch = true;
+            showAimLine = true;
+            const rect = attackDiv.getBoundingClientRect();
+            let tx = touch.clientX - rect.left - 55;
+            let ty = touch.clientY - rect.top - 55;
+            let r = Math.hypot(tx, ty);
+            if(r > 0.01) {
+                aimDir.x = tx / r;
+                aimDir.y = ty / r;
+            }
+            let maxR = 42;
+            if(r > maxR) { tx = tx/r * maxR; ty = ty/r * maxR; }
+            aimEl.style.transform = `translate(${tx}px, ${ty}px)`;
+        });
+        attackDiv.addEventListener('touchmove', (e) => {
+            e.preventDefault();
+            if(!alive || paused) return;
+            const touch = e.targetTouches[0];
+            if(!touch) return;
+            const rect = attackDiv.getBoundingClientRect();
+            let tx = touch.clientX - rect.left - 55;
+            let ty = touch.clientY - rect.top - 55;
+            let r = Math.hypot(tx, ty);
+            if(r > 0.01) {
+                aimDir.x = tx / r;
+                aimDir.y = ty / r;
+            }
+            let maxR = 42;
+            if(r > maxR) { tx = tx/r * maxR; ty = ty/r * maxR; }
+            aimEl.style.transform = `translate(${tx}px, ${ty}px)`;
+        });
+        attackDiv.addEventListener('touchend', (e) => {
+            if(e.targetTouches.length === 0) {
+                isAttackingTouch = false;
+                showAimLine = false;
+                aimEl.style.transform = `translate(0px, 0px)`;
+            }
+        });
+        
+        // 惯性移动
+        function updateMovement(deltaSec) {
+            let inputX = 0, inputY = 0;
+            if(isMobile) {
+                inputX = moveDir.x;
+                inputY = moveDir.y;
+            } else {
+                if(keys['w']) inputY -= 1;
+                if(keys['s']) inputY += 1;
+                if(keys['a']) inputX -= 1;
+                if(keys['d']) inputX += 1;
+                let len = Math.hypot(inputX, inputY);
+                if(len > 0) { inputX /= len; inputY /= len; }
+            }
+            
+            let accelAmount = player.accel * player.speed * 2;
+            player.velX += inputX * accelAmount * deltaSec * 60;
+            player.velY += inputY * accelAmount * deltaSec * 60;
+            
+            player.velX *= (1 - player.friction * deltaSec * 60);
+            player.velY *= (1 - player.friction * deltaSec * 60);
+            
+            let speed = Math.hypot(player.velX, player.velY);
+            if(speed > player.speed) {
+                player.velX = player.velX / speed * player.speed;
+                player.velY = player.velY / speed * player.speed;
+            }
+            
+            player.x += player.velX * deltaSec * 60;
+            player.y += player.velY * deltaSec * 60;
+            
+            if(Math.hypot(player.velX, player.velY) > 0.8) {
+                addTrailEffect(player.x, player.y, player.velX, player.velY);
+            }
+            
+            clampPlayer();
+        }
+        
+        // 高级瞄准线绘制
+        function drawAdvancedAimLine() {
+            if(!showAimLine) return;
+            let startX = player.x;
+            let startY = player.y;
+            let endX = startX + aimDir.x * 85;
+            let endY = startY + aimDir.y * 85;
+            
+            let gradient = ctx.createLinearGradient(startX, startY, endX, endY);
+            gradient.addColorStop(0, "rgba(255, 200, 100, 0.9)");
+            gradient.addColorStop(0.5, "rgba(255, 80, 40, 0.8)");
+            gradient.addColorStop(1, "rgba(255, 200, 100, 0)");
+            ctx.beginPath();
+            ctx.moveTo(startX, startY);
+            ctx.lineTo(endX, endY);
+            ctx.lineWidth = 4;
+            ctx.strokeStyle = gradient;
+            ctx.shadowBlur = 12;
+            ctx.shadowColor = "#ff8844";
+            ctx.stroke();
+            
+            ctx.beginPath();
+            ctx.moveTo(startX, startY);
+            ctx.lineTo(endX, endY);
+            ctx.lineWidth = 1.5;
+            ctx.strokeStyle = "#fff9a0";
+            ctx.stroke();
+            
+            let angle = Math.atan2(aimDir.y, aimDir.x);
+            let arrowSize = 12;
+            let arrowX = endX;
+            let arrowY = endY;
+            let backX = arrowX - aimDir.x * arrowSize * 0.7;
+            let backY = arrowY - aimDir.y * arrowSize * 0.7;
+            let perpX = -aimDir.y * arrowSize * 0.5;
+            let perpY = aimDir.x * arrowSize * 0.5;
+            ctx.beginPath();
+            ctx.moveTo(arrowX, arrowY);
+            ctx.lineTo(backX + perpX, backY + perpY);
+            ctx.lineTo(backX, backY);
+            ctx.lineTo(backX - perpX, backY - perpY);
+            ctx.closePath();
+            ctx.fillStyle = "#ff8844";
+            ctx.shadowBlur = 6;
+            ctx.fill();
+            ctx.fillStyle = "#fff";
+            ctx.beginPath();
+            ctx.moveTo(arrowX, arrowY);
+            ctx.lineTo(backX + perpX*0.6, backY + perpY*0.6);
+            ctx.lineTo(backX, backY);
+            ctx.lineTo(backX - perpX*0.6, backY - perpY*0.6);
+            ctx.fill();
+            
+            for(let t=0.2; t<=1; t+=0.2) {
+                let px = startX + aimDir.x * 85 * t;
+                let py = startY + aimDir.y * 85 * t;
+                ctx.beginPath();
+                ctx.arc(px, py, 3, 0, Math.PI*2);
+                ctx.fillStyle = `rgba(255, 150, 50, ${0.8 - t*0.5})`;
+                ctx.fill();
+            }
+            ctx.shadowBlur = 0;
+        }
+        
+        function drawEnemy(e) {
+            ctx.save();
+            let speed = Math.hypot(e.velX, e.velY);
+            let stretch = 1 + Math.min(0.4, speed / e.speed * 0.5);
+            let angle = Math.atan2(e.velY, e.velX);
+            ctx.translate(e.x, e.y);
+            ctx.rotate(angle);
+            
+            let grad = ctx.createRadialGradient(-3, -3, 3, 0, 0, e.size);
+            if(e.isBoss) {
+                grad.addColorStop(0, "#ff8844");
+                grad.addColorStop(1, "#aa3311");
+            } else {
+                grad.addColorStop(0, "#ff6655");
+                grad.addColorStop(1, "#aa3333");
+                if(e.color === "#FFAA44") grad = ctx.createRadialGradient(-3, -3, 3, 0, 0, e.size).addColorStop(0,"#ffaa55").addColorStop(1,"#cc8844");
+                if(e.color === "#AA66FF") grad = ctx.createRadialGradient(-3, -3, 3, 0, 0, e.size).addColorStop(0,"#aa88ff").addColorStop(1,"#6644aa");
+            }
+            ctx.beginPath();
+            ctx.ellipse(0, 0, e.size-2 * stretch, e.size-2, 0, 0, Math.PI*2);
+            ctx.fillStyle = grad;
+            ctx.shadowBlur = 8;
+            ctx.fill();
+            
+            let dxToPlayer = player.x - e.x;
+            let dyToPlayer = player.y - e.y;
+            let eyeAngle = Math.atan2(dyToPlayer, dxToPlayer);
+            let eyeOffset = 5;
+            let eyeX = Math.cos(eyeAngle) * eyeOffset;
+            let eyeY = Math.sin(eyeAngle) * eyeOffset;
+            ctx.fillStyle = "#ffffff";
+            ctx.beginPath();
+            ctx.arc(eyeX - 2, eyeY - 2, 3, 0, Math.PI*2);
+            ctx.fill();
+            ctx.fillStyle = "#000000";
+            ctx.beginPath();
+            ctx.arc(eyeX - 2, eyeY - 2, 1.5, 0, Math.PI*2);
+            ctx.fill();
+            ctx.fillStyle = "#ffffff";
+            ctx.beginPath();
+            ctx.arc(eyeX - 3, eyeY - 3, 1, 0, Math.PI*2);
+            ctx.fill();
+            
+            ctx.fillStyle = "#ffffff";
+            ctx.beginPath();
+            ctx.arc(eyeX + 2, eyeY - 2, 2.5, 0, Math.PI*2);
+            ctx.fill();
+            ctx.fillStyle = "#000";
+            ctx.beginPath();
+            ctx.arc(eyeX + 2, eyeY - 2, 1.2, 0, Math.PI*2);
+            ctx.fill();
+            
+            if(e.isBoss) {
+                ctx.fillStyle = "#ffffaa";
+                ctx.beginPath();
+                ctx.moveTo(3, 4);
+                ctx.lineTo(6, 8);
+                ctx.lineTo(0, 8);
+                ctx.fill();
+                ctx.beginPath();
+                ctx.moveTo(-3, 4);
+                ctx.lineTo(-6, 8);
+                ctx.lineTo(0, 8);
+                ctx.fill();
+            }
+            ctx.restore();
+            
+            let hpPercent = e.hp / e.maxHp;
+            let barWidth = e.size * 2;
+            let barHeight = 5;
+            ctx.fillStyle = "#330000";
+            ctx.fillRect(e.x - barWidth/2, e.y - e.size - 6, barWidth, barHeight);
+            let gradBar = ctx.createLinearGradient(e.x - barWidth/2, e.y - e.size - 6, e.x + barWidth/2, e.y - e.size - 6);
+            gradBar.addColorStop(0, "#ff5555");
+            gradBar.addColorStop(1, "#ff8888");
+            ctx.fillStyle = gradBar;
+            ctx.fillRect(e.x - barWidth/2, e.y - e.size - 6, barWidth * hpPercent, barHeight);
+            
+            if(e.isBoss) {
+                ctx.beginPath();
+                ctx.arc(e.x, e.y, e.size + 4, 0, Math.PI*2);
+                ctx.strokeStyle = "#ffaa66";
+                ctx.lineWidth = 2;
+                ctx.shadowBlur = 10;
+                ctx.stroke();
+            }
+        }
+        
+        function draw() {
+            ctx.clearRect(0, 0, width, height);
+            ctx.fillStyle = "#050b1a";
+            ctx.fillRect(0, 0, width, height);
+            ctx.strokeStyle = "#2a3f5e";
+            ctx.lineWidth = 0.6;
+            for(let i=0; i<width+height; i+=45){
+                ctx.beginPath();
+                ctx.moveTo(i,0);
+                ctx.lineTo(0,i);
+                ctx.stroke();
+            }
+            
+            for(let orb of expOrbs){
+                ctx.beginPath();
+                ctx.arc(orb.x, orb.y, 5, 0, Math.PI*2);
+                ctx.fillStyle = "#c9e265";
+                ctx.shadowBlur = 8;
+                ctx.fill();
+            }
+            
+            for(let e of enemies){
+                drawEnemy(e);
+            }
+            
+            for(let b of bullets){
+                ctx.fillStyle = "#FFE484";
+                ctx.shadowBlur = 6;
+                ctx.fillRect(b.x-3, b.y-3, 6, 6);
+            }
+            
+            let angle = Math.atan2(player.velY, player.velX);
+            ctx.save();
+            ctx.translate(player.x, player.y);
+            ctx.rotate(angle);
+            let stretch = 1 + Math.min(0.4, Math.hypot(player.velX, player.velY) / player.speed * 0.5);
+            ctx.beginPath();
+            ctx.ellipse(0, 0, 14 * stretch, 12, 0, 0, Math.PI*2);
+            ctx.fillStyle = "#4cd964";
+            ctx.shadowBlur = 12;
+            ctx.fill();
+            ctx.fillStyle = "white";
+            ctx.beginPath();
+            ctx.arc(6 * stretch, -4, 3, 0, Math.PI*2);
+            ctx.fill();
+            ctx.fillStyle = "#000";
+            ctx.beginPath();
+            ctx.arc(6 * stretch, -4, 1.5, 0, Math.PI*2);
+            ctx.fill();
+            ctx.fillStyle = "#fff";
+            ctx.beginPath();
+            ctx.arc(7 * stretch, -5, 1, 0, Math.PI*2);
+            ctx.fill();
+            ctx.beginPath();
+            ctx.moveTo(-10, -5);
+            ctx.quadraticCurveTo(-15 - Math.hypot(player.velX, player.velY)*1.5, 0, -10, 8);
+            ctx.fillStyle = "#88ddff";
+            ctx.fill();
+            ctx.restore();
+            
+            drawAdvancedAimLine();
+            drawEffects();
+            ctx.shadowBlur = 0;
+        }
+        
+        // 主循环
+        let lastFrameTime = performance.now();
+        function updateGame(now, deltaSec) {
+            if(!alive || paused || choosing) return;
+            
+            updateMovement(deltaSec);
+            
+            if(isMobile && isAttackingTouch) tryShootAuto();
+            else if(!isMobile && (keys[' '] || keys['shift'] || keys['j'])) tryShootAuto();
+            
+            trySpawnEnemy(deltaSec);
+            updateBullets();
+            updateEnemies();
+            separateEnemies();
+            updateExpOrbs();
+            updateEffects(deltaSec);
+            updateUIStats();
+        }
+        
+        let lastTimestamp = 0;
+        function gameLoop(now){
+            let delta = Math.min(0.033, (now - lastTimestamp) / 1000);
+            if(lastTimestamp && delta > 0) {
+                updateGame(now, delta);
+            }
+            lastTimestamp = now;
+            draw();
+            requestAnimationFrame(gameLoop);
+        }
+        
+        function initGame(){
+            for(let i=0;i<currentMaxEnemies;i++) trySpawnEnemy(0.5);
+            updateUIStats();
+        }
+        initGame();
+        gameLoop(performance.now());
+        
+        document.body.addEventListener('touchmove', (e) => { if(e.target === canvas || e.target.closest('.ctrl')) e.preventDefault(); }, {passive: false});
+    })();
+</script>
+</body>
+</html>
